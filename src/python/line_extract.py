@@ -12,9 +12,7 @@ if not hasattr(np, 'warnings'):
     np.warnings = warnings
 from skimage.filters import frangi
 from tqdm import tqdm
-# -----------------------------
-# Small U-Net
-# -----------------------------
+
 class DoubleConv(nn.Module):
     def __init__(self, in_ch, out_ch):
         super().__init__()
@@ -65,17 +63,6 @@ class UNet(nn.Module):
         x3 = self.conv3(x2_pool)
         x3_pool = self.pool3(x3)
         x4 = self.conv4(x3_pool)
-        # x4_pool = self.pool4(x4)
-        # x5 = self.conv5(x4_pool)    
-        # x5_pool = self.pool5(x5)
-        # x6 = self.conv5_1(x5_pool)
-        
-
-        # y4 = self.up1(x5)
-        # if y4.shape[2:] != x4.shape[2:]: # 入力サイズが奇数の場合
-        #     y4 = F.interpolate(y4, size=x4.shape[2:], mode='bilinear', align_corners=False)
-        # y4 = torch.cat([y4, x4], dim=1)
-        # y4 = self.conv6(y4)
 
         y3 = self.up2(x4)
         if y3.shape[2:] != x3.shape[2:]: # 入力サイズが奇数の場合
@@ -111,18 +98,6 @@ def _ensure_bgr_u8(img_u8):
         return cv2.cvtColor(img_u8, cv2.COLOR_BGRA2BGR)
     return img_u8
 
-
-# def compute_edge_map(gray_img):
-#     '''
-#     Compute edge map from grayscale image.
-#     '''
-#     g = cv2.GaussianBlur(gray_img, (0, 0), 1.0)
-#     gx = cv2.Sobel(g, cv2.CV_32F, 1, 0, ksize=3)
-#     gy = cv2.Sobel(g, cv2.CV_32F, 0, 1, ksize=3)
-#     mag = cv2.magnitude(gx, gy)
-#     mag = mag / (mag.max() + 1e-6)
-#     return mag
-
 def make_scribble_label_mask(scr_u8):
     """
     1: 線画
@@ -137,8 +112,6 @@ def make_scribble_label_mask(scr_u8):
     mask[line] = 1
     mask[bg] = 0
     return mask
-
-
 
 def extract_line_pixels_in_scribble(img_u8, pos_scr, neg_scr=None, sigmas=(1, 2, 3)):
     """
@@ -195,7 +168,6 @@ def extract_line_pixels_in_scribble(img_u8, pos_scr, neg_scr=None, sigmas=(1, 2,
 
     return refined
 
-
 def refine_scribble(img_u8, scr_u8, use_clahe=False, clahe_clip=2.0, clahe_grid=8, max_size=5000, *, sigmas=(1, 2, 3)):
 
     img_u8 = _ensure_bgr_u8(img_u8)
@@ -220,10 +192,6 @@ def refine_scribble(img_u8, scr_u8, use_clahe=False, clahe_clip=2.0, clahe_grid=
     refined_pos_inv = ~refined_pos
     return refined_pos_inv.astype(np.uint8) * 255
 
-
-
-
-
 def apply_clahe(image, clip_limit=2.0, tile_grid=8):
     """
     コントラスト正規化
@@ -242,7 +210,6 @@ def normalize_image(img_rgb):
     mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
     std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
     return (img_rgb - mean) / std
-
 
 def augment_tensors(x, t, m, aug_prob=0.8):
     """
@@ -289,24 +256,7 @@ def augment_tensors(x, t, m, aug_prob=0.8):
         tb = TF.affine(tb, angle=angle, translate=translate, scale=scale, shear=shear, interpolation=TF.InterpolationMode.NEAREST)
         mb = TF.affine(mb, angle=angle, translate=translate, scale=scale, shear=shear, interpolation=TF.InterpolationMode.NEAREST)
 
-    # # 輝度変動
-    # if float(torch.rand(1).item()) < 0.8:
-    #     gain = 0.70 + 0.60 * float(torch.rand(1).item())  # 0.70 ~ 1.30
-    #     bias = (float(torch.rand(1).item()) - 0.5) * 0.40  # -0.2 ~ 0.2
-    #     xb = xb * gain + bias
-    
-    # # 色相変動
-    # if float(torch.rand(1).item()) < 0.5:
-    #     c_scale = 0.9 + 0.2 * torch.rand(3, 1, 1).to(xb.device)
-    #     xb = xb * c_scale
-
-    # # ノイズ
-    # if float(torch.rand(1).item()) < 0.5:
-    #     noise_std = 0.01 + 0.05 * float(torch.rand(1).item())  # 0.01 ~ 0.06
-    #     xb = xb + torch.randn_like(xb) * noise_std
-
     return xb, tb, mb
-
 
 def masked_bce_with_logits(logits, targets01, labeled_mask, pos_weight=1.0):
     """
@@ -343,10 +293,6 @@ def compute_frangi_response(img_u8, use_clahe, clahe_clip, clahe_grid, max_size)
 
     return np.clip(response / (response.max() + 1e-9) * 255, 0, 255).astype(np.uint8)
 
-
-
-
-
 def apply_frangi_percentile(frangi_u8, percentile, img_u8, *, two_sided_delta=8.0):
     img_u8 = _ensure_bgr_u8(img_u8)
 
@@ -359,7 +305,6 @@ def apply_frangi_percentile(frangi_u8, percentile, img_u8, *, two_sided_delta=8.
     blended = img_u8.astype(np.float32) * a + white * (1.0 - a)
     return blended
 
-
 def predict_line(img_u8, scr_u8, refined_scr_u8, lr, iters, device, progress_bar=None, preview=None, max_size=5000, cancel_flag=None):
     img_u8 = _ensure_bgr_u8(img_u8)
     orig_h, orig_w = img_u8.shape[:2]
@@ -368,28 +313,21 @@ def predict_line(img_u8, scr_u8, refined_scr_u8, lr, iters, device, progress_bar
         scr_u8[index] = [0, 0, 0, 0]
         scr_u8 = cv2.cvtColor(scr_u8, cv2.COLOR_BGRA2BGR)
 
-    # cv2.imwrite("debug_scr.png", scr_bgr)
     refined_scr_u8 = cv2.LUT(refined_scr_u8, 255-np.arange(256)).astype(np.uint8)
-
 
     pos_scr = scr_u8[:, :, 1] == 255
     neg_scr = scr_u8[:, :, 2] == 255
     refined_pos_scr = refined_scr_u8 == 255
-    # cv2.imwrite("debug_refined_pos_scr.png", refined_pos_scr.astype(np.uint8)*255)
     kernel = np.ones((7, 7), np.uint8)
     dil = cv2.dilate(refined_pos_scr.astype(np.uint8), kernel, iterations=2)
-    # cv2.imwrite("dil.png", dil.astype(np.uint8) * 255)
     ring = (dil == 1) & (refined_pos_scr == 0)
-    # cv2.imwrite("ring.png", ring.astype(np.uint8) * 255)
 
     img_rgb = cv2.cvtColor(img_u8, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
     img_rgb = normalize_image(img_rgb)
     img_gray = cv2.cvtColor(img_u8, cv2.COLOR_BGR2GRAY)
 
-    # edge = compute_edge_map(img_gray)
     bg_auto = ring & pos_scr
     bg = neg_scr | bg_auto
-    # cv2.imwrite("debug_bg.png", bg.astype(np.uint8)*255)
     
     target = np.zeros_like(img_gray, dtype=np.float32)
     labeled = np.zeros_like(img_gray, dtype=np.float32)
@@ -401,7 +339,6 @@ def predict_line(img_u8, scr_u8, refined_scr_u8, lr, iters, device, progress_bar
     x = torch.from_numpy(img_rgb.transpose(2, 0, 1)).unsqueeze(0).to(device)  # 1xCxHxW
     t = torch.from_numpy(target).unsqueeze(0).unsqueeze(0).to(device)        # 1x1xHxW
     m = torch.from_numpy(labeled).unsqueeze(0).unsqueeze(0).to(device)       # 1x1xHxW
-    # e = torch.from_numpy(edge).unsqueeze(0).unsqueeze(0).to(device)
 
     model = UNet(in_ch=x.shape[1], base_ch=32).to(device)
     opt = torch.optim.Adam(model.parameters(), lr=lr)
@@ -467,5 +404,4 @@ def predict_line(img_u8, scr_u8, refined_scr_u8, lr, iters, device, progress_bar
     out = blended.astype(np.uint8)
     if out.shape[:2] != (orig_h, orig_w):
         out = cv2.resize(out, (orig_w, orig_h), interpolation=cv2.INTER_LINEAR)
-    # cv2.imwrite("debug_out_resized.png", out)
     return out
